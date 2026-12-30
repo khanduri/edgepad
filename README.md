@@ -12,4 +12,8 @@ Needs macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`
 
 It needs the Accessibility permission, to see the ⌘ key and hold the pointer still. It lives in the menu bar, where you can quit it. It saves nothing and never goes online.
 
-macOS ties the permission to the exact build. After rebuilding, remove the app from the Accessibility list and add it again.
+Without a signing certificate, macOS ties the permission to the exact build, so after rebuilding you have to remove the app from the Accessibility list and add it again. To avoid that, create a code signing certificate named `Local App Signing` in Keychain Access. `build.sh` uses it when it exists.
+
+## Licence
+
+[MIT](LICENSE). Free to use, change and share, with no warranty.

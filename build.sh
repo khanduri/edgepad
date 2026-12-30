@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds "build/EdgePad.app", signed for this Mac only.
+# Builds "build/EdgePad.app".
 set -eu
 cd "$(dirname "$0")"
 swift build -c release
@@ -21,5 +21,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
-codesign --force --sign - "$app"
+# A lasting certificate keeps the Accessibility permission across rebuilds. "-" signs without one.
+identity="Local App Signing"
+security find-identity -p codesigning | grep -q "\"$identity\"" || identity=-
+codesign --force --sign "$identity" "$app"
 echo "Built $app"
