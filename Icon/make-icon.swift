@@ -2,8 +2,6 @@
 import AppKit
 
 let canvas: CGFloat = 1024
-/// Pixels per point of the canvas for the size being drawn.
-var scale: CGFloat = 1
 
 func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
     NSColor(
@@ -11,54 +9,29 @@ func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
         blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
 }
 
-func rounded(_ rect: NSRect, _ radius: CGFloat) -> NSBezierPath {
-    NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
-}
-
-/// Shadows ignore the drawing scale, so their sizes are scaled here.
-func withShadow(_ color: NSColor, blur: CGFloat, drop: CGFloat, _ draw: () -> Void) {
-    NSGraphicsContext.saveGraphicsState()
-    let shadow = NSShadow()
-    shadow.shadowColor = color
-    shadow.shadowBlurRadius = blur * scale
-    shadow.shadowOffset = NSSize(width: 0, height: -drop * scale)
-    shadow.set()
-    draw()
-    NSGraphicsContext.restoreGraphicsState()
-}
-
+/// A fingertip on a slider that runs along the tile's edge. The shapes are flat because macOS adds
+/// its own highlights and shadows.
 func drawIcon() {
     // Apple's icon grid: an 824-point tile centred on a 1024-point canvas.
-    let tile = rounded(NSRect(x: 100, y: 100, width: 824, height: 824), 186)
-    withShadow(color(0x000000, 0.3), blur: 20, drop: 10) {
-        color(0x1B2340).setFill()
-        tile.fill()
-    }
-    NSGradient(starting: color(0x34406E), ending: color(0x141A31))!.draw(in: tile, angle: -90)
+    let tileCorner: CGFloat = 186
+    let tile = NSBezierPath(
+        roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: tileCorner, yRadius: tileCorner)
+    NSGradient(starting: color(0x1DBFAE), ending: color(0x0A5A75))!.draw(in: tile, angle: -90)
 
-    let padRect = NSRect(x: 192, y: 302, width: 640, height: 420)
-    let pad = rounded(padRect, 72)
-    withShadow(color(0x000000, 0.45), blur: 36, drop: 16) {
-        color(0xE9EDF6).setFill()
-        pad.fill()
-    }
-    NSGradient(starting: color(0xFBFCFF), ending: color(0xD3DAEA))!.draw(in: pad, angle: -90)
-
-    // The live edge, wider than on the real pad so it still reads at small sizes.
-    let edge = NSRect(x: padRect.maxX - 168, y: padRect.minY, width: 168, height: padRect.height)
+    let slider = NSRect(x: 598, y: 172, width: 254, height: 680)
+    let fingertip = NSPoint(x: 560, y: 560)
+    let track = NSBezierPath(roundedRect: slider, xRadius: slider.width / 2, yRadius: slider.width / 2)
+    color(0xFFFFFF, 0.26).setFill()
+    track.fill()
     NSGraphicsContext.saveGraphicsState()
-    pad.addClip()
-    color(0x9CC7FF).setFill()
-    edge.fill()
-    let level = NSRect(x: edge.minX, y: edge.minY, width: edge.width, height: edge.height * 0.6)
-    NSGradient(starting: color(0x2F9BFF), ending: color(0x0A62F0))!.draw(in: level, angle: -90)
+    track.addClip()
+    NSColor.white.setFill()
+    NSRect(x: slider.minX, y: slider.minY, width: slider.width, height: fingertip.y - slider.minY).fill()
     NSGraphicsContext.restoreGraphicsState()
 
-    let finger = NSRect(x: edge.midX - 62, y: level.maxY - 62, width: 124, height: 124)
-    withShadow(color(0x04245F, 0.5), blur: 22, drop: 8) {
-        NSColor.white.setFill()
-        NSBezierPath(ovalIn: finger).fill()
-    }
+    let radius: CGFloat = 178
+    color(0xFFC145).setFill()
+    NSBezierPath(ovalIn: NSRect(x: fingertip.x - radius, y: fingertip.y - radius, width: radius * 2, height: radius * 2)).fill()
 }
 
 func png(pixels: Int) throws -> Data {
@@ -69,7 +42,7 @@ func png(pixels: Int) throws -> Data {
         let context = NSGraphicsContext(bitmapImageRep: bitmap)
     else { throw CocoaError(.fileWriteUnknown) }
     NSGraphicsContext.current = context
-    scale = CGFloat(pixels) / canvas
+    let scale = CGFloat(pixels) / canvas
     context.cgContext.scaleBy(x: scale, y: scale)
     drawIcon()
     guard let data = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }

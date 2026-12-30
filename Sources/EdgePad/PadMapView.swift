@@ -10,66 +10,103 @@ final class PadMapModel: ObservableObject {
     @Published var slidingEdge: PadEdge?
 }
 
-/// A drawing of the trackpad with each control where the finger finds it.
+/// A glass panel shaped like the trackpad, with each slider where the finger finds it.
 struct PadMapView: View {
     @ObservedObject var model: PadMapModel
 
-    static let padSize = CGSize(width: 480, height: 300)
-    private static let margin: CGFloat = 24
-    private static let corner: CGFloat = 18
-    private static let fingerSize: CGFloat = 26
-
-    private var stripWidth: CGFloat { Self.padSize.width * EdgeSlider.edgeWidth }
+    /// The same proportions as a MacBook trackpad.
+    private static let padSize = CGSize(width: 440, height: 276)
+    private static let sliderWidth: CGFloat = 36
+    /// Centres each slider in the strip of trackpad that responds.
+    private static let inset = (padSize.width * EdgeSlider.edgeWidth - sliderWidth) / 2
+    /// Keeps the panel's corners concentric with the rounded slider ends.
+    private static let corner = sliderWidth / 2 + inset
+    private static let fingerSize: CGFloat = 30
+    /// Room for the shadow the glass casts.
+    private static let shadowRoom: CGFloat = 40
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Color.primary.opacity(0.06)
-            HStack(spacing: 0) {
-                strip(for: .left)
-                Text("Normal trackpad")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                strip(for: .right)
-            }
-            if let finger = model.finger { dot(for: finger) }
+        HStack(spacing: 14) {
+            LevelSlider(control: .on(.left), level: model.levels[.left]).frame(width: Self.sliderWidth)
+            label(for: .left, alignment: .leading)
+            Spacer(minLength: 0)
+            label(for: .right, alignment: .trailing)
+            LevelSlider(control: .on(.right), level: model.levels[.right]).frame(width: Self.sliderWidth)
         }
+        .padding(Self.inset)
         .frame(width: Self.padSize.width, height: Self.padSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.25))
-        }
-        .padding(Self.margin)
+        .overlay { fingertip }
+        .modifier(GlassPanel(shape: RoundedRectangle(cornerRadius: Self.corner, style: .continuous)))
+        .padding(Self.shadowRoom)
+        .environment(\.colorScheme, .dark)
     }
 
-    private func strip(for edge: PadEdge) -> some View {
-        let control = EdgeControl.on(edge)
-        let level = model.levels[edge]
-        return ZStack(alignment: .bottom) {
-            Color.accentColor.opacity(0.18)
-            Color.accentColor.opacity(model.slidingEdge == edge ? 0.85 : 0.55)
-                .frame(height: Self.padSize.height * (level ?? 0))
-            VStack {
-                Text(level.map { "\(Int(($0 * 100).rounded()))%" } ?? "None")
-                    .font(.callout.weight(.semibold).monospacedDigit())
-                Spacer()
-                Image(systemName: "chevron.up")
-                Text(control.name).font(.caption).minimumScaleFactor(0.8).lineLimit(1)
-                Image(systemName: "chevron.down")
-                Spacer()
-                Image(systemName: control.symbol).opacity(level == nil ? 0.4 : 1)
+    private func label(for edge: PadEdge, alignment: HorizontalAlignment) -> some View {
+        let isResting = model.slidingEdge != nil && model.slidingEdge != edge
+        return VStack(alignment: alignment, spacing: 1) {
+            Text(EdgeControl.on(edge).name)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+            Text(model.levels[edge].map { "\(Int(($0 * 100).rounded()))%" } ?? "Unavailable")
+                .font(.system(size: model.levels[edge] == nil ? 15 : 26, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+        }
+        .opacity(isResting ? 0.35 : 1)
+        .animation(.easeOut(duration: 0.15), value: isResting)
+    }
+
+    /// Helps find an edge without looking down. Once a slide starts, the slider itself says enough.
+    @ViewBuilder private var fingertip: some View {
+        if model.slidingEdge == nil, let finger = model.finger {
+            Circle()
+                .fill(.white.opacity(0.3))
+                .frame(width: Self.fingerSize, height: Self.fingerSize)
+                .position(x: finger.x * Self.padSize.width, y: (1 - finger.y) * Self.padSize.height)
+        }
+    }
+}
+
+/// A Control Center style slider: a rounded track that fills from the bottom.
+private struct LevelSlider: View {
+    let control: EdgeControl
+    let level: Double?
+
+    var body: some View {
+        ZStack {
+            Color.white.opacity(0.14)
+            symbol.foregroundStyle(.white.opacity(level == nil ? 0.35 : 0.9))
+            // The symbol turns dark exactly where the fill passes behind it.
+            ZStack {
+                Color.white
+                symbol.foregroundStyle(.black.opacity(0.75))
             }
-            .padding(.vertical, 14)
+            .mask(alignment: .bottom) {
+                GeometryReader { track in
+                    Rectangle()
+                        .frame(height: track.size.height * (level ?? 0))
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
         }
-        .frame(width: stripWidth)
+        .clipShape(Capsule())
     }
 
-    private func dot(for finger: Touch) -> some View {
-        Circle()
-            .fill(Color.primary.opacity(0.35))
-            .overlay { Circle().strokeBorder(Color.primary.opacity(0.7), lineWidth: 1.5) }
-            .frame(width: Self.fingerSize, height: Self.fingerSize)
-            .position(x: finger.x * Self.padSize.width, y: (1 - finger.y) * Self.padSize.height)
+    private var symbol: some View {
+        Image(systemName: control.symbol, variableValue: level ?? 0)
+            .font(.system(size: 15, weight: .semibold))
+            .padding(.bottom, 13)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+    }
+}
+
+private struct GlassPanel<S: Shape>: ViewModifier {
+    let shape: S
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content.background(.ultraThinMaterial, in: shape)
+        }
     }
 }

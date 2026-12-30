@@ -25,13 +25,10 @@ final class PadMapPanel {
         panel.backgroundColor = .clear
         panel.alphaValue = 0
 
-        let glass = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
-        glass.material = .hudWindow
-        glass.state = .active
-        glass.maskImage = Self.roundedMask(radius: 32)
-        content.frame = glass.bounds
-        glass.addSubview(content)
-        panel.contentView = glass
+        panel.hasShadow = false
+        // Dark in both appearances, so the white sliders stay clear over any window.
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.contentView = content
     }
 
     func showSoon() {
@@ -75,16 +72,5 @@ final class PadMapPanel {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main else { return }
         let area = screen.visibleFrame
         panel.setFrameOrigin(NSPoint(x: area.midX - panel.frame.width / 2, y: area.midY - panel.frame.height / 2))
-    }
-
-    private static func roundedMask(radius: CGFloat) -> NSImage {
-        let side = radius * 2 + 1
-        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
-            return true
-        }
-        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
-        image.resizingMode = .stretch
-        return image
     }
 }
