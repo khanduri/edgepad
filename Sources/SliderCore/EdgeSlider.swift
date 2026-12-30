@@ -11,7 +11,11 @@ public struct Touch: Equatable, Sendable {
     }
 }
 
-/// Turns one finger sliding along the right edge into changes of level.
+public enum PadEdge: CaseIterable, Sendable {
+    case left, right
+}
+
+/// Turns one finger sliding along a side edge into changes of level.
 public struct EdgeSlider: Sendable {
     /// How much of the pad's width counts as the edge.
     public static let edgeWidth = 0.12
@@ -22,20 +26,28 @@ public struct EdgeSlider: Sendable {
         case noFingers
         /// Waiting for every finger to lift before a new slide can start.
         case ignoring
-        case resting(id: Int32, startY: Double)
-        case sliding(id: Int32, lastY: Double)
+        case resting(edge: PadEdge, id: Int32, startY: Double)
+        case sliding(edge: PadEdge, id: Int32, lastY: Double)
     }
 
     private var state = State.noFingers
 
     public init() {}
 
-    /// True while a finger that started on the edge owns the slider.
-    public var isEngaged: Bool {
+    /// The edge a finger started on, until it lifts or the slide is cancelled.
+    public var engagedEdge: PadEdge? {
         switch state {
-        case .noFingers, .ignoring: false
-        case .resting, .sliding: true
+        case .noFingers, .ignoring: nil
+        case .resting(let edge, _, _), .sliding(let edge, _, _): edge
         }
+    }
+
+    public var isEngaged: Bool { engagedEdge != nil }
+
+    private static func edge(at x: Double) -> PadEdge? {
+        if x <= edgeWidth { return .left }
+        if x >= 1 - edgeWidth { return .right }
+        return nil
     }
 
     /// Handles one frame of touches and returns how far to move the level, as a share of its range.
@@ -49,18 +61,18 @@ public struct EdgeSlider: Sendable {
             return 0
         }
         switch state {
-        case .noFingers where touch.x >= 1 - Self.edgeWidth:
-            state = .resting(id: touch.id, startY: touch.y)
+        case .noFingers:
+            state = Self.edge(at: touch.x).map { .resting(edge: $0, id: touch.id, startY: touch.y) } ?? .ignoring
             return 0
-        case .resting(touch.id, let startY):
+        case .resting(let edge, touch.id, let startY):
             let moved = touch.y - startY
             guard abs(moved) >= Self.startDistance else { return 0 }
-            state = .sliding(id: touch.id, lastY: touch.y)
+            state = .sliding(edge: edge, id: touch.id, lastY: touch.y)
             return moved > 0 ? moved - Self.startDistance : moved + Self.startDistance
-        case .sliding(touch.id, let lastY):
-            state = .sliding(id: touch.id, lastY: touch.y)
+        case .sliding(let edge, touch.id, let lastY):
+            state = .sliding(edge: edge, id: touch.id, lastY: touch.y)
             return touch.y - lastY
-        case .noFingers, .ignoring, .resting, .sliding:
+        case .ignoring, .resting, .sliding:
             state = .ignoring
             return 0
         }

@@ -71,3 +71,19 @@ private func isClose(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.0001 }
     #expect(step(of: 0.5, steps: 16) == 8)
     #expect(step(of: 1, steps: 16) == 16)
 }
+
+@Test func eachEdgeReportsItself() {
+    var slider = EdgeSlider()
+    #expect(slide([[finger(0.3, x: 0.05)], [finger(0.5, x: 0.05)]], in: &slider) > 0)
+    #expect(slider.engagedEdge == .left)
+    _ = slide([[], [finger(0.3)]], in: &slider)
+    #expect(slider.engagedEdge == .right)
+    _ = slide([[]], in: &slider)
+    #expect(slider.engagedEdge == nil)
+}
+
+@Test func driftingAcrossThePadKeepsTheEdgeItStartedOn() {
+    var slider = EdgeSlider()
+    _ = slide([[finger(0.3, x: 0.05)], [finger(0.5, x: 0.95)]], in: &slider)
+    #expect(slider.engagedEdge == .left)
+}

@@ -4,7 +4,8 @@ set -eu
 cd "$(dirname "$0")"
 swift build -c release
 app="build/EdgePad.app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp Icon/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp .build/release/EdgePad "$app/Contents/MacOS/EdgePad"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -12,6 +13,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key><string>EdgePad</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleIdentifier</key><string>local.edgepad</string>
     <key>CFBundleName</key><string>EdgePad</string>
     <key>CFBundlePackageType</key><string>APPL</string>

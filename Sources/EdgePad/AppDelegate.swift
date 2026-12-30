@@ -3,7 +3,7 @@ import SliderCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private static let volumeSteps = 16
+    private static let steps = 16
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let message = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let mapModel = PadMapModel()
     private lazy var map = PadMapPanel(model: mapModel)
     private var slider = EdgeSlider()
-    /// The volume during a slide, or nil between slides.
+    /// The level during a slide, or nil between slides.
     private var level: Double?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -50,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startInput() {
         message.title = input.start()
-            ? "Hold right ⌘ and slide the right edge"
+            ? "Hold right ⌘ and slide a side edge"
             : "macOS refused access. Quit and open the app again."
     }
 
@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             map.hide()
             return
         }
-        mapModel.volume = SystemVolume.read()
+        for edge in PadEdge.allCases { mapModel.levels[edge] = EdgeControl.on(edge).read() }
         mapModel.finger = nil
         map.showSoon()
     }
@@ -67,10 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handle(_ touches: [Touch]) {
         let change = slider.update(touches: touches, keyHeld: input.isKeyHeld)
         input.holdsPointer = slider.isEngaged
-        if change != 0 { moveVolume(by: change) }
+        if change != 0, let edge = slider.engagedEdge { move(edge, by: change) }
         if input.isKeyHeld {
             mapModel.finger = touches.count == 1 ? touches.first : nil
-            mapModel.isSliding = slider.isEngaged
+            mapModel.slidingEdge = slider.engagedEdge
             if slider.isEngaged { map.show() }
         }
         if !slider.isEngaged, level != nil {
@@ -79,20 +79,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func moveVolume(by change: Double) {
-        guard let old = level ?? SystemVolume.read() else {
-            message.title = "This sound output has no volume control"
+    private func move(_ edge: PadEdge, by change: Double) {
+        let control = EdgeControl.on(edge)
+        guard let old = level ?? control.read() else {
+            mapModel.levels[edge] = nil
             return
         }
-        let new = min(max(old + change, 0), 1)
-        guard SystemVolume.write(new) else {
-            message.title = "This sound output has no volume control"
+        let new = min(max(old + change, control.lowest), 1)
+        guard control.write(new) else {
+            mapModel.levels[edge] = nil
             return
         }
         level = new
-        mapModel.volume = new
+        mapModel.levels[edge] = new
         statusItem.button?.title = " \(Int((new * 100).rounded()))%"
-        if step(of: new, steps: Self.volumeSteps) != step(of: old, steps: Self.volumeSteps) {
+        if step(of: new, steps: Self.steps) != step(of: old, steps: Self.steps) {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
         }
     }

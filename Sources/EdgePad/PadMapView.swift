@@ -4,10 +4,10 @@ import SwiftUI
 /// What the map shows right now.
 @MainActor
 final class PadMapModel: ObservableObject {
-    /// The volume from 0 to 1, or nil when the sound output has no volume control.
-    @Published var volume: Double?
+    /// Each edge's level from 0 to 1. An edge that cannot be controlled right now is missing.
+    @Published var levels: [PadEdge: Double] = [:]
     @Published var finger: Touch?
-    @Published var isSliding = false
+    @Published var slidingEdge: PadEdge?
 }
 
 /// A drawing of the trackpad with each control where the finger finds it.
@@ -25,11 +25,12 @@ struct PadMapView: View {
         ZStack(alignment: .topLeading) {
             Color.primary.opacity(0.06)
             HStack(spacing: 0) {
+                strip(for: .left)
                 Text("Normal trackpad")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                volumeStrip
+                strip(for: .right)
             }
             if let finger = model.finger { dot(for: finger) }
         }
@@ -42,20 +43,22 @@ struct PadMapView: View {
         .padding(Self.margin)
     }
 
-    private var volumeStrip: some View {
-        ZStack(alignment: .bottom) {
+    private func strip(for edge: PadEdge) -> some View {
+        let control = EdgeControl.on(edge)
+        let level = model.levels[edge]
+        return ZStack(alignment: .bottom) {
             Color.accentColor.opacity(0.18)
-            Color.accentColor.opacity(model.isSliding ? 0.85 : 0.55)
-                .frame(height: Self.padSize.height * (model.volume ?? 0))
+            Color.accentColor.opacity(model.slidingEdge == edge ? 0.85 : 0.55)
+                .frame(height: Self.padSize.height * (level ?? 0))
             VStack {
-                Text(model.volume.map { "\(Int(($0 * 100).rounded()))%" } ?? "None")
+                Text(level.map { "\(Int(($0 * 100).rounded()))%" } ?? "None")
                     .font(.callout.weight(.semibold).monospacedDigit())
                 Spacer()
                 Image(systemName: "chevron.up")
-                Text("Volume").font(.caption)
+                Text(control.name).font(.caption).minimumScaleFactor(0.8).lineLimit(1)
                 Image(systemName: "chevron.down")
                 Spacer()
-                Image(systemName: model.volume == nil ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                Image(systemName: control.symbol).opacity(level == nil ? 0.4 : 1)
             }
             .padding(.vertical, 14)
         }

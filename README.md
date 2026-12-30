@@ -1,14 +1,15 @@
 # EdgePad
 
-A test of one idea: hold right ⌘, slide one finger along the right edge of the trackpad, and the volume changes. While the key is down, a see-through map in the middle of the screen shows where each control is.
+Hold right ⌘ and slide one finger along the edge of the trackpad: the right edge changes the volume, the left edge the screen brightness. While the key is down, a see-through map in the middle of the screen shows where each control is.
 
 ```sh
 ./build.sh                     # makes build/EdgePad.app
 open "build/EdgePad.app"
 ./test.sh                      # slider rules
+swift Icon/make-icon.swift     # redraws the icon
 ```
 
-Needs macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`). It is an early experiment, tried on one MacBook. It reads finger positions through MultitouchSupport, a macOS framework Apple does not document, so a macOS update could break it.
+Needs macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`). It is an early experiment, tried on one MacBook. It reads finger positions through MultitouchSupport and sets brightness through DisplayServices. Apple documents neither, so a macOS update could break them. Brightness works on the built-in screen only.
 
 It needs the Accessibility permission, to see the ⌘ key and hold the pointer still. It lives in the menu bar, where you can quit it. It saves nothing and never goes online.
 
