@@ -4,6 +4,8 @@ import SliderCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let steps = 16
+    /// Longer than macOS waits before it turns a tap into a click.
+    private static let clickBlock = 0.4
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let message = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -11,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let mapModel = PadMapModel()
     private lazy var map = PadMapPanel(model: mapModel)
     private var slider = EdgeSlider()
+    private var buttons = TopButtons()
     /// The level during a slide, or nil between slides.
     private var level: Double?
 
@@ -50,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startInput() {
         message.title = input.start()
-            ? "Hold right ⌘ and slide a side edge"
+            ? "Hold right ⌘, then slide a side or tap the top"
             : "macOS refused access. Quit and open the app again."
     }
 
@@ -61,22 +64,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         for edge in PadEdge.allCases { mapModel.levels[edge] = EdgeControl.on(edge).read() }
         mapModel.finger = nil
+        mapModel.slidingEdge = nil
+        mapModel.pressedButton = nil
         map.showSoon()
     }
 
     private func handle(_ touches: [Touch]) {
         let change = slider.update(touches: touches, keyHeld: input.isKeyHeld)
-        input.holdsPointer = slider.isEngaged
+        let tapped = buttons.update(
+            touches: touches, keyHeld: input.isKeyHeld, time: ProcessInfo.processInfo.systemUptime)
+        let isPressing = buttons.pressedButton != nil
+        input.holdsPointer = slider.isEngaged || isPressing
+        if isPressing || tapped != nil { input.blockClicks(for: Self.clickBlock) }
+        if let tapped { press(tapped) }
         if change != 0, let edge = slider.engagedEdge { move(edge, by: change) }
         if input.isKeyHeld {
             mapModel.finger = touches.count == 1 ? touches.first : nil
             mapModel.slidingEdge = slider.engagedEdge
-            if slider.isEngaged { map.show() }
+            mapModel.pressedButton = buttons.pressedButton
+            if slider.isEngaged || isPressing { map.show() }
         }
         if !slider.isEngaged, level != nil {
             level = nil
             statusItem.button?.title = ""
         }
+    }
+
+    private func press(_ button: Int) {
+        ButtonControl.row[button].press()
+        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
     }
 
     private func move(_ edge: PadEdge, by change: Double) {

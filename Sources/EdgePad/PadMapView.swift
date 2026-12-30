@@ -8,9 +8,10 @@ final class PadMapModel: ObservableObject {
     @Published var levels: [PadEdge: Double] = [:]
     @Published var finger: Touch?
     @Published var slidingEdge: PadEdge?
+    @Published var pressedButton: Int?
 }
 
-/// A glass panel shaped like the trackpad, with each slider where the finger finds it.
+/// A glass panel shaped like the trackpad, with each control where the finger finds it.
 struct PadMapView: View {
     @ObservedObject var model: PadMapModel
 
@@ -35,10 +36,27 @@ struct PadMapView: View {
         }
         .padding(Self.inset)
         .frame(width: Self.padSize.width, height: Self.padSize.height)
+        .overlay(alignment: .top) { buttonRow }
         .overlay { fingertip }
         .modifier(GlassPanel(shape: RoundedRectangle(cornerRadius: Self.corner, style: .continuous)))
         .padding(Self.shadowRoom)
         .environment(\.colorScheme, .dark)
+    }
+
+    private var buttonRow: some View {
+        HStack(spacing: Self.inset) {
+            ForEach(ButtonControl.row.indices, id: \.self) { index in
+                let isPressed = model.pressedButton == index
+                Image(systemName: ButtonControl.row[index].symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(isPressed ? .black.opacity(0.75) : .white.opacity(0.9))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.white.opacity(isPressed ? 1 : 0.14), in: Capsule())
+            }
+        }
+        .frame(height: Self.padSize.height * TopButtons.rowHeight - Self.inset * 2)
+        .padding(.top, Self.inset)
+        .padding(.horizontal, Self.padSize.width * EdgeSlider.edgeWidth)
     }
 
     private func label(for edge: PadEdge, alignment: HorizontalAlignment) -> some View {
@@ -55,9 +73,9 @@ struct PadMapView: View {
         .animation(.easeOut(duration: 0.15), value: isResting)
     }
 
-    /// Helps find an edge without looking down. Once a slide starts, the slider itself says enough.
+    /// Helps find a control without looking down. Once one is in use, it says enough by itself.
     @ViewBuilder private var fingertip: some View {
-        if model.slidingEdge == nil, let finger = model.finger {
+        if model.slidingEdge == nil, model.pressedButton == nil, let finger = model.finger {
             Circle()
                 .fill(.white.opacity(0.3))
                 .frame(width: Self.fingerSize, height: Self.fingerSize)

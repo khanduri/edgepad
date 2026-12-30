@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Watches for the right Command key and holds the pointer still during a slide.
+/// Watches for the right Command key, and holds back the pointer and clicks while EdgePad is in use.
 @MainActor
 final class InputTap {
     private(set) var isKeyHeld = false {
@@ -11,6 +11,9 @@ final class InputTap {
     }
     var onKeyChange: (Bool) -> Void = { _ in }
     private var port: CFMachPort?
+    private var blocksClicksUntil = Date.distantPast
+    /// True after blocking a mouse-down, so its mouse-up is blocked too.
+    private var isBlockingClick = false
 
     var holdsPointer = false {
         didSet {
@@ -19,9 +22,15 @@ final class InputTap {
         }
     }
 
+    /// Keeps a tap on a button from also clicking whatever is under the pointer. macOS sends the
+    /// click of a "tap to click" shortly after the finger lifts.
+    func blockClicks(for seconds: Double) {
+        blocksClicksUntil = Date(timeIntervalSinceNow: seconds)
+    }
+
     /// Returns false until the app has the Accessibility permission.
     func start() -> Bool {
-        let kinds: [CGEventType] = [.flagsChanged, .mouseMoved]
+        let kinds: [CGEventType] = [.flagsChanged, .mouseMoved, .leftMouseDown, .leftMouseUp, .leftMouseDragged]
         let mask = kinds.reduce(CGEventMask(0)) { $0 | (1 << CGEventMask($1.rawValue)) }
         port = CGEvent.tapCreate(
             tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask,
@@ -48,10 +57,19 @@ final class InputTap {
             return true
         case .mouseMoved:
             return !holdsPointer
+        case .leftMouseDown:
+            isBlockingClick = Date.now < blocksClicksUntil
+            return !isBlockingClick
+        case .leftMouseDragged:
+            return !isBlockingClick
+        case .leftMouseUp:
+            defer { isBlockingClick = false }
+            return !isBlockingClick
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // The key may have been released while macOS had the tap switched off.
             isKeyHeld = false
             holdsPointer = false
+            isBlockingClick = false
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return true
         default:
